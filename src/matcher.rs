@@ -17,18 +17,18 @@ impl Regex {
             string.chars().collect::<Vec<char>>()
         };
 
-        let mut queue = Queue::default();
+        let mut this = Queue::default();
         let mut next = Queue::default();
 
         for i in 0..=chars.len() {
             // use queue of the states visit, it makes sure not to re-visit the already seen ones
-            queue.clear();
-            queue.push(self.graph.clone());
+            this.clear();
+            this.push(self.graph.clone());
 
             // go beyond the string length to make sure it reaches the end state
             for j in i..=chars.len() {
                 // match character against multiple states simultaneously
-                while let Some(state) = queue.pop() {
+                while let Some(state) = this.pop() {
                     if state.is_final() {
                         return true;
                     }
@@ -36,20 +36,15 @@ impl Regex {
                         match arrow {
                             Epsilon(s) => {
                                 if s.is_final() {
-                                    // early exit
                                     return true;
                                 }
                                 // instantly jump to next state
-                                // because it did not match on current character
-                                queue.push(s.clone());
+                                this.push(s.clone());
                             }
                             Match(v, s) => {
                                 // conditionally jump to next state
-                                if let Some(c) = chars.get(j)
-                                    && v.is_match(c)
-                                {
+                                if chars.get(j).is_some_and(|c| v.is_match(c)) {
                                     if s.is_final() {
-                                        // early exit
                                         return true;
                                     }
                                     // add states to be used for matching the next character
@@ -57,30 +52,34 @@ impl Regex {
                                 }
                             }
                             Guard(g, s) => {
-                                use Boundary::*;
-                                if match g {
-                                    Start if j == 0 => true,
-                                    End if j >= chars.len() => true,
-                                    Word(yes) if is_boundary(&chars, j) == *yes => true,
-                                    _ => false,
-                                } {
+                                if g.is_match(&chars, j) {
                                     if s.is_final() {
-                                        // early exit
                                         return true;
                                     }
                                     // instantly jump to next state
                                     // guards are non-consuming
-                                    queue.push(s.clone());
+                                    this.push(s.clone());
                                 }
                             }
                         }
                     }
                 }
                 // using the queue for the next character
-                queue = std::mem::take(&mut next);
+                this = std::mem::take(&mut next);
             }
         }
         false
+    }
+}
+
+impl Boundary {
+    fn is_match(&self, chars: &[char], idx: usize) -> bool {
+        use Boundary::*;
+        match self {
+            Start => idx == 0,
+            End => idx >= chars.len(),
+            Word(yes) => is_boundary(chars, idx) == *yes,
+        }
     }
 }
 
